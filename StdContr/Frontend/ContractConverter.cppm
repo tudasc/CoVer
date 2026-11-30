@@ -104,7 +104,17 @@ FunctionDecl* lookupDecl(std::string target) {
     auto res = CI->getASTContext().getTranslationUnitDecl()->lookup(DN);
     for (NamedDecl* ND : res) {
         if (FunctionDecl* FD = dyn_cast<FunctionDecl>(ND)) {
-            return FD->getCanonicalDecl();
+            // Only rewrites of the contract files are output, and the contracts are keyed by their declaration
+            // there. The canonical decl is usually the one of the library header (e.g. shmem.h), so prefer
+            // the contract file redeclaration, ideally the one carrying the contract
+            SourceManager const& SM = CI->getSourceManager();
+            FunctionDecl* inContractFile = nullptr;
+            for (FunctionDecl* RD : FD->redecls()) {
+                if (!ContractFiles.contains(SM.getFileID(SM.getExpansionLoc(RD->getLocation())))) continue;
+                if (AnnotateAttr const* AA = RD->getAttr<AnnotateAttr>(); AA && !AA->isInherited()) return RD;
+                if (!inContractFile) inContractFile = RD;
+            }
+            return inContractFile ? inContractFile : FD->getCanonicalDecl();
         }
     }
     return nullptr;
@@ -631,6 +641,9 @@ void performOutput(std::string output_path) {
         // Get declaration and insert with asm + contract
         std::string decl_str = R.getRewrittenText(SM.getExpansionRange(decl->getSourceRange()));
         std::stringstream rewriteDeclStr;
+        // A wrapper with C++ linkage whose signature uses a type without linkage (e.g. users of an unnamed struct)
+        // gets internal linkage, use extern "C" to work around this and avoid undef symbol errors
+        if (!isa<CXXMethodDecl>(decl) && !decl->isTemplated() && decl->getStorageClass() != SC_Static) rewriteDeclStr << "extern \"C\" ";
         rewriteDeclStr << decl_str;
         if (DeclToPreConds.contains(decl)) rewriteDeclStr << " pre(cr::check{}(" << DeclToPreConds[decl] << "))";
         rewriteDeclStr << "asm(\"CoVer_Wrapper_" + mangledName + "\")";
