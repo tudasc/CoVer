@@ -1,6 +1,7 @@
 module;
 
 #include <clang/AST/Decl.h>
+#include <clang/Basic/SourceLocation.h>
 #include "ContractTree.hpp"
 
 export module ContractInfo;
@@ -44,4 +45,6 @@ export struct ContractInfo {
     std::map<std::string, std::set<FunctionDecl const*>> TagsToDecl;
     std::map<FunctionDecl*, ContractData> Contracts;
     std::map<std::string,std::string> ContractValToGlobal;
+    /// Files whose annotated declarations are converted, in include order
+    std::set<FileID> ContractFiles;
 };

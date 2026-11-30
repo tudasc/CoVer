@@ -13,13 +13,19 @@ using namespace llvm;
 
 class ContractConsumer : public ASTConsumer {
   public:
-    explicit ContractConsumer(CompilerInstance& _CI, std::string _output_folder, std::optional<std::set<std::string>> const& _used_funcs) : CI(_CI), output_path(_output_folder), used_funcs(_used_funcs) {}
+    explicit ContractConsumer(CompilerInstance& _CI, std::string _output_folder, std::optional<std::set<std::string>> const& _used_funcs, std::vector<std::string> const& _contract_files)
+        : CI(_CI), output_path(_output_folder), used_funcs(_used_funcs), contract_files(_contract_files) {}
 
     void HandleTranslationUnit(ASTContext& Ctx) override {
         errs() << "Started CoVerStdCXXConverter\n";
-        
+
         // Parsed result holder
         ContractInfo info;
+
+        // The main file only includes the given contract files
+        SourceManager& SM = Ctx.getSourceManager();
+        for (std::string const& path : contract_files)
+            info.ContractFiles.insert(SM.translateFile(*CI.getFileManager().getOptionalFileRef(path)));
 
         // Get contracts from the func annots
         ContractCollector::FuncDeclVisitor FuncVisitor(Ctx, info);
@@ -37,12 +43,13 @@ class ContractConsumer : public ASTConsumer {
     CompilerInstance& CI;
     std::string output_path;
     std::optional<std::set<std::string>> const& used_funcs;
+    std::vector<std::string> const& contract_files;
 };
 
 class CoVerStdCXXFrontend : public PluginASTAction {
   public:
     std::unique_ptr<ASTConsumer> CreateASTConsumer(CompilerInstance& CI, llvm::StringRef) override {
-        return std::make_unique<ContractConsumer>(CI, output_path, used_funcs);
+        return std::make_unique<ContractConsumer>(CI, output_path, used_funcs, contract_files);
     }
 
     bool ParseArgs(const CompilerInstance& CI, const std::vector<std::string>& Args) override {
@@ -50,6 +57,7 @@ class CoVerStdCXXFrontend : public PluginASTAction {
             for (int i = 0; i < Args.size(); i++) {
                 constexpr std::string_view OUTPUT_ARG = "output-folder=";
                 constexpr std::string_view USED_ARG = "used-list=";
+                constexpr std::string_view CONTRACT_ARG = "contract-file=";
                 if (Args[i].starts_with(OUTPUT_ARG)) {
                     output_path = Args[i].substr(OUTPUT_ARG.size());
                     if (output_path.empty()) {
@@ -62,6 +70,9 @@ class CoVerStdCXXFrontend : public PluginASTAction {
                     std::ifstream in(Args[i].substr(USED_ARG.size()));
                     for (std::string line; std::getline(in, line);)
                         if (!line.empty()) used_funcs->insert(line);
+                } else if (Args[i].starts_with(CONTRACT_ARG)) {
+                    // Contract file included by the main file, may be given multiple times
+                    contract_files.push_back(Args[i].substr(CONTRACT_ARG.size()));
                 } else {
                     errs() << "Unrecognized option " << Args[i] << "!\n";
                     return false;
@@ -77,6 +88,7 @@ class CoVerStdCXXFrontend : public PluginASTAction {
   private:
     std::string output_path;
     std::optional<std::set<std::string>> used_funcs;
+    std::vector<std::string> contract_files;
 };
 
 static FrontendPluginRegistry::Add<CoVerStdCXXFrontend> X("CoVerStdCXXFrontend", "Transform CoVer to C++26 contracts, and generate wrapper files as necessary");
