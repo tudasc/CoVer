@@ -66,8 +66,9 @@ namespace {
         if (reqCB.MEMORY_W) analyses_with_memWCB.push_back(new_pair);
     }
 
-    #define HANDLE_CALLBACK(pairs, CB, ...) {\
-        void const* location = __builtin_return_address(0);\
+    #define HANDLE_CALLBACK(pairs, CB, ...) HANDLE_CALLBACK_AT(__builtin_return_address(0), pairs, CB, __VA_ARGS__)
+    #define HANDLE_CALLBACK_AT(loc, pairs, CB, ...) {\
+        void const* location = loc;\
         if (isRef) visitedLocs.insert(location);\
         _Pragma("unroll(5)") for (auto it = pairs.begin(); it < pairs.end();) { \
             it = fastVisit([&](auto& analysis) { \
@@ -76,6 +77,8 @@ namespace {
                     if (!contract_status.contains(it->formula)) contract_status[it->formula] = f; \
                     analysis_references[it->formula] = analysis->getReferences(); \
                     validateState(it->formula); \
+                    if constexpr (requires { analysis->leftMemList(); }) \
+                        if (&pairs == &analyses_with_memRCB || &pairs == &analyses_with_memWCB) analysis->leftMemList(); \
                     return pairs.erase(it); \
                 }\
                 return ++it;\
