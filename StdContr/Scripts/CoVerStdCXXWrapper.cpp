@@ -27,9 +27,9 @@ static cl::opt<std::string> GCCPath("wrap-target-gcc",
     cl::init("g++"),
     cl::cat(WrapperCategory));
 
-static cl::opt<std::string> ContractFile("contract-file",
-    cl::desc("Set to path to the header with CoVer contracts to convert"),
-    cl::init(""),
+static cl::list<std::string> ContractFiles("contract-file",
+    cl::desc("Path to a header with CoVer contracts to convert"),
+    cl::CommaSeparated,
     cl::cat(WrapperCategory));
 
 static cl::opt<std::string> TempPath("temp-path",
@@ -62,11 +62,27 @@ bool isLinking = true;
 std::string markerFile() { return TempPath + "/frontend_done"; }       // Frontend has run, wrapfile exists
 std::string usedListFile() { return TempPath + "/cover_used_funcs"; }  // Functions the program references
 std::string flagsFile() { return TempPath + "/cover_compile_flags"; }  // Compile flags to build the wrappers with, then preprocessor flags for the frontend
+std::string contractsFile() { return TempPath + "/cover_contracts.h"; } // Includes all contract files, input for the frontend
 
 void removeTemporaries() {
     std::filesystem::remove(markerFile());
     std::filesystem::remove(usedListFile());
     std::filesystem::remove(flagsFile());
+    std::filesystem::remove(contractsFile());
+}
+
+// Write the header including all contract files. Written to a unique file and renamed,
+// so parallel invocations never see a partially written header
+void writeContractsFile() {
+    if (ExecDryRun) return;
+    std::filesystem::create_directories(TempPath.getValue());
+    std::string const tmp = contractsFile() + "." + std::to_string(std::random_device{}());
+    {
+        std::ofstream out(tmp);
+        for (std::string const& file : ContractFiles)
+            out << "#include \"" << std::filesystem::absolute(file).lexically_normal().string() << "\"\n";
+    }
+    std::filesystem::rename(tmp, contractsFile());
 }
 
 std::string exec(std::string const& cmd, bool interactive = true) {
@@ -182,19 +198,23 @@ int main(int argc, const char** argv) {
         return 0;
     }
 
-    if (ContractFile.empty()) {
-        errs() << "No contract header file specified! Aborting\n";
+    if (ContractFiles.empty()) {
+        errs() << "No contract header file(s) specified! Aborting\n";
         return 1;
     }
 
     std::string rem_link, rem_compile;
     std::tie(rem_link, rem_compile) = parseCompilerParams(CompilerParams);
 
+    // The frontend runs on a header including all contract files, and has to be told which files those are
     auto const frontendCmd = [](std::string const& frontendFlags) {
-        return ClangPath + " -I\"@CONTR_INCLUDE_PATH@\"" + frontendFlags + " "
-               + "-fplugin=@COVER_STDCXX_FRONTEND_PATH@ "
-               + "-fplugin-arg-CoVerStdCXXFrontend-output-folder=\"" + TempPath + "\" "
-               + "-g -x c++-header " + ContractFile;
+        writeContractsFile();
+        std::string cmd = ClangPath + " -I\"@CONTR_INCLUDE_PATH@\"" + frontendFlags + " "
+                          + "-fplugin=@COVER_STDCXX_FRONTEND_PATH@ "
+                          + "-fplugin-arg-CoVerStdCXXFrontend-output-folder=\"" + TempPath + "\" ";
+        for (std::string const& file : ContractFiles)
+            cmd += "-fplugin-arg-CoVerStdCXXFrontend-contract-file=\"" + std::filesystem::absolute(file).lexically_normal().string() + "\" ";
+        return cmd + "-g -x c++-header \"" + contractsFile() + "\"";
     };
 
     if (!std::filesystem::exists(markerFile())) {

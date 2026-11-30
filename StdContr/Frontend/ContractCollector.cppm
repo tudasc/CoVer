@@ -32,7 +32,7 @@ export class FuncDeclVisitor : public RecursiveASTVisitor<FuncDeclVisitor> {
 
     bool VisitFunctionDecl(FunctionDecl* FD) {
         SourceLocation Loc = FD->getLocation();
-        if (FD->isImplicit() || !SM.isInMainFile(Loc))
+        if (FD->isImplicit() || !contractInfo.ContractFiles.contains(SM.getFileID(SM.getExpansionLoc(Loc))))
             return true;
 
         if (AnnotateAttr* AA = FD->getAttr<AnnotateAttr>()) {

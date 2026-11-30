@@ -46,6 +46,7 @@ struct DeclModifiers {
 };
 
 std::string PostCallChecks;
+std::set<FileID> ContractFiles;
 std::set<std::string> PostCallFlags;
 std::set<std::string> PostCallStores;
 int PostIdxMax = 0;
@@ -581,9 +582,6 @@ void performOutput(std::string output_path) {
     }
     R.InsertTextAfter(SM.getLocForEndOfFile(SM.getMainFileID()), memFuncs);
 
-    // Add includes: orig file, util headers
-    R.InsertTextBefore(SM.getLocForStartOfFile(SM.getMainFileID()), "#include \"" + SM.getFileEntryForID(SM.getMainFileID())->tryGetRealPathName().str() + "\"\n");
-
     // Add global sentinel values and operation stores
     R.InsertTextBefore(SM.getLocForStartOfFile(SM.getMainFileID()), "#include <cstdint>\n");
     R.InsertTextBefore(SM.getLocForStartOfFile(SM.getMainFileID()), "#include <map>\n");
@@ -650,6 +648,16 @@ void performOutput(std::string output_path) {
         R.InsertTextAfter(LOC_PRIOR_SEMI(CI, SM, decl), fullFunctionBody);
     }
 
+    // The main file buffer is output, so splice in the rewritten included contract files.
+    // Placed after the original main file content, but before the generated main and memory functions
+    std::string contractCopies;
+    for (FileID FID : ContractFiles) {
+        raw_string_ostream os(contractCopies);
+        os << "\n// Converted contracts of " << SM.getFileEntryRefForID(FID)->getName() << "\n";
+        R.getEditBuffer(FID).write(os);
+    }
+    R.InsertTextBefore(SM.getLocForEndOfFile(SM.getMainFileID()), contractCopies);
+
     // Copy in the report function and output utility headers
     std::error_code EC;
     const char rangeSet[] = {
@@ -704,6 +712,7 @@ export namespace ContractConverter {
     void Convert(ContractInfo DB, CompilerInstance& _CI, std::string output_path, std::optional<std::set<std::string>> const& used_funcs) {
         CI = &_CI;
         UsedFuncs = used_funcs;
+        ContractFiles = DB.ContractFiles;
         memRF = createMemDummy("CoVer_MemRDummy", CI->getASTContext());
         memWF = createMemDummy("CoVer_MemWDummy", CI->getASTContext());
         for (auto& [Decl, Data] : DB.Contracts) {

@@ -130,7 +130,7 @@ Instead of instrumenting LLVM IR, it converts the CoVer contracts into C++26 con
 
 ### Compiling
 
-`CoVerStdCXX` wraps `g++`. Pass the contract header using `--contract-file`, followed by the usual compiler arguments:
+`CoVerStdCXX` wraps `g++`. Pass the contract header(s) using `--contract-file`, followed by the usual compiler arguments:
 
 ```sh
 OMPI_CXX=g++ CoVerStdCXX --contract-file=<CoVer prefix>/include/mpi_contracts.h \
