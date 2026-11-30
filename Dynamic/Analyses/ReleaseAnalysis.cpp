@@ -19,6 +19,7 @@ ReleaseAnalysis::ReleaseAnalysis(void const* _func_supplier, ReleaseOp_t* rOP) {
     if (rOP->forbidden_op_kind == UNARY_READ || rOP->forbidden_op_kind == UNARY_WRITE) {
         forbIsRW = true;
         RWOp_t* rwOp = (RWOp_t*)rOP->forbidden_op;
+        forbIsWrite = rwOp->isWrite;
         rwIdx = rwOp->idx;
         rwAcc = rwOp->accType;
     } else {
@@ -49,8 +50,7 @@ ReleaseAnalysis::ReleaseAnalysis(void const* _func_supplier, ReleaseOp_t* rOP) {
 
 CallBacks ReleaseAnalysis::requiredCallbacksImpl() const {
     if (!forbIsRW) return {true, false, false};
-    RWOp_t* rwOp = (RWOp_t*)forbiddenOp;
-    return {true, false, !rwOp->isWrite, rwOp->isWrite};
+    return {true, false, !forbIsWrite, forbIsWrite};
 }
 
 Fulfillment ReleaseAnalysis::functionPreCBImpl(void* const& func, CallsiteInfo const& callsite) {
@@ -60,6 +60,7 @@ Fulfillment ReleaseAnalysis::functionPreCBImpl(void* const& func, CallsiteInfo c
             if (rel_func == func) {
                 if (params_release.empty()) {
                     forbiddenCallsites.clear();
+                    adjustPending(-(std::ptrdiff_t)forbMem.size());
                     forbMem.clear();
                     return Fulfillment::UNKNOWN;
                 }
@@ -68,7 +69,10 @@ Fulfillment ReleaseAnalysis::functionPreCBImpl(void* const& func, CallsiteInfo c
                     CallsiteInfo const& forbcallsite = forbiddenCallsites[i];
                     if (DynamicUtils::checkFuncCallMatch(rel_func, params_release, callsite, forbcallsite, target_str_rel)) {
                         forbiddenCallsites.erase(forbiddenCallsites.begin() + i);
-                        if (forbIsRW) forbMem.erase(forbMem.begin() + i);
+                        if (forbIsRW) {
+                            forbMem.erase(forbMem.begin() + i);
+                            adjustPending(-1);
+                        }
                     } else {
                         i++;
                     }
@@ -110,7 +114,10 @@ Fulfillment ReleaseAnalysis::functionPreCBImpl(void* const& func, CallsiteInfo c
             }
         }
         forbiddenCallsites.push_back(callsite);
-        if (forbIsRW) forbMem.push_back(callsite.params[rwIdx]);
+        if (forbIsRW) {
+            forbMem.push_back(callsite.params[rwIdx]);
+            adjustPending(1);
+        }
     }
 
     // Irrelevant function

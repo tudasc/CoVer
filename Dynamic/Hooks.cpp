@@ -180,9 +180,26 @@ extern "C" void* __attribute__((visibility("default"))) PPDCV_FunctionCallback(b
     return res;
 }
 
+// Kept out of line so the hooks below stay leaf functions without a prologue
+template<bool isWrite>
+[[gnu::noinline]] static void memCallbackSlow(bool isRef, void const* buf, void const* caller) {
+    if (isWrite) HANDLE_CALLBACK_AT(caller, analyses_with_memWCB, onMemoryAccess, buf, true)
+    else HANDLE_CALLBACK_AT(caller, analyses_with_memRCB, onMemoryAccess, buf, false)
+}
+
+template<bool isWrite>
+[[gnu::always_inline]] static inline void memCallback(bool isRef, void const* buf, void const* caller) {
+    // No forbidden buffer pending: no analysis can react to the access, only coverage needs recording
+    if (ReleaseAnalysis::pendingForbMem[isWrite] == 0) [[likely]] {
+        if (isRef) [[unlikely]] visitedLocs.insert(caller);
+        return;
+    }
+    memCallbackSlow<isWrite>(isRef, buf, caller);
+}
+
 extern "C" void __attribute__((visibility("default"))) PPDCV_MemRCallback(bool isRef, void const* buf) {
-    HANDLE_CALLBACK(analyses_with_memRCB, onMemoryAccess, buf, false);
+    memCallback<false>(isRef, buf, __builtin_return_address(0));
 }
 extern "C" void __attribute__((visibility("default"))) PPDCV_MemWCallback(bool isRef, void const* buf) {
-    HANDLE_CALLBACK(analyses_with_memWCB, onMemoryAccess, buf, true);
+    memCallback<true>(isRef, buf, __builtin_return_address(0));
 }

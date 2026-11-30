@@ -15,10 +15,25 @@ struct ReleaseAnalysis : BaseAnalysis<ReleaseAnalysis> {
 
         CallBacks requiredCallbacksImpl() const;
 
+        // Forbidden buffers currently tracked across all instances, indexed by isWrite
+        static inline std::size_t pendingForbMem[2] = {0, 0};
+
+        // Called once this analysis is no longer in its memory callback list.
+        // Stops its buffers from holding the hooks on the slow path.
+        void leftMemList() {
+            if (!countsPending) return;
+            pendingForbMem[forbIsWrite] -= forbMem.size();
+            countsPending = false;
+        }
+
     private:
+        void adjustPending(std::ptrdiff_t delta) { if (countsPending) pendingForbMem[forbIsWrite] += delta; }
+        bool countsPending = true;
+
         // Configuration
         void const* func_supplier;
         bool forbIsRW = false;
+        bool forbIsWrite = false;
         ParamAccess rwAcc;
         int32_t rwIdx;
         void const* forbiddenOp;
