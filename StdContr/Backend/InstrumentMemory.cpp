@@ -20,6 +20,8 @@ import std;
 
 static bool runtime_tu = false;
 bool cover_is_internal_name(std::string const& mangled);
+bool cover_is_coverage_site(tree decl);
+bool cover_add_coverage_mark(gimple_seq* seq, location_t loc);
 tree cover_intrinsic_decl(std::string name, tree fntype);
 
 /* void (uintptr_t), the signature ContractConverter gives the dummies it emits
@@ -40,6 +42,8 @@ static tree access_address(tree op) {
     if (!base) return NULL_TREE;
 
     if (DECL_P(base)) {
+        // Coverage bookkeeping, not an access of the program
+        if (cover_is_coverage_site(base)) return NULL_TREE;
         /* A local that never had its address taken cannot be the pointer a
            contract talks about, and forcing it into the frame just to say so
            would cost optimizations. Globals and statics always have an address,
@@ -145,8 +149,10 @@ struct meminstr_pass : gimple_opt_pass {
                 walk_stmt_load_store_ops(stmt, &accs, collect_read, collect_write);
                 if (accs.reads.empty() && accs.writes.empty()) continue;
 
-                // Operands are read before the result is stored, keep that order
                 gimple_seq seq = NULL;
+                // Ahead of the notifications, which may end the program on a violation
+                cover_add_coverage_mark(&seq, gimple_location(stmt));
+                // Operands are read before the result is stored, keep that order
                 for (tree addr : accs.reads) add_notification(&seq, memR, addr);
                 for (tree addr : accs.writes) add_notification(&seq, memW, addr);
 

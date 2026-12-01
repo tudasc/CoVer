@@ -84,6 +84,7 @@ FunctionDecl* memRF;
 FunctionDecl* memWF;
 
 std::optional<std::set<std::string>> UsedFuncs;
+std::optional<std::string> CoverageRefs;
 
 // Copied from ContractManager
 const std::vector<std::shared_ptr<ContractExpression>> linearizeContractFormula(const std::shared_ptr<ContractFormula> contrF) {
@@ -213,14 +214,37 @@ std::set<FunctionDecl const*> getCallOpTgts(std::shared_ptr<CallOperation const>
     }
 }
 
-// Subformula text as a C++ string literal
+// Text as a C++ string literal, e.g. a subformula or a file name
 std::string toLiteral(std::string_view str) {
     std::string res = "\"";
     for (char c : str) {
-        if (c == '"') res += '\\';
+        if (c == '"' || c == '\\') res += '\\';
         res += c;
     }
     return res + "\"";
+}
+
+// Relevant locations for the coverage check (Templates/Coverage.cpp), from the static analysis report
+// preprocessed by the wrapper into lines of "file\tline\ttype"
+std::string createCoverageRefsStr() {
+    std::string res = "\n// Relevant locations of the static analysis report\n";
+    res += std::string("bool cover_coverage::has_report() { return ") + (CoverageRefs ? "true" : "false") + "; }\n";
+    res += "std::span<cover_coverage::Reference const> cover_coverage::references() {\n";
+
+    std::string entries;
+    if (CoverageRefs) {
+        std::ifstream in(*CoverageRefs);
+        if (!in) errs() << "Could not open coverage references " << *CoverageRefs << ", no locations will be checked!\n";
+        for (std::string line; std::getline(in, line);) {
+            std::size_t const file_end = line.find('\t');
+            std::size_t const line_end = line.find('\t', file_end == std::string::npos ? file_end : file_end + 1);
+            if (line_end == std::string::npos) continue;
+            entries += "        {" + toLiteral(line.substr(0, file_end)) + ", " + line.substr(file_end + 1, line_end - file_end - 1) + ", " + toLiteral(line.substr(line_end + 1)) + "},\n";
+        }
+    }
+
+    if (entries.empty()) return res + "    return {};\n}\n";
+    return res + "    static constexpr Reference refs[] = {\n" + entries + "    };\n    return refs;\n}\n";
 }
 
 std::string termArgs(ContractFormula const& form, std::string_view kind) {
@@ -573,13 +597,15 @@ void performOutput(std::string output_path) {
     for (FunctionDecl const* decl : DeclToPreConds | std::views::keys) declRename.insert(decl);
 
     // The backend pass renames the original main to CoVer_RealMain and this one to main
+    // The coverage check (Templates/Coverage.cpp) exits before the program runs, skipping the postcall checks
     std::string mainFunc = "\nextern \"C\" int CoVer_RealMain(int argc, char** argv);\n"
+                           "void cover_handle_coverage_args(int argc, char** argv);\n"
                            "extern \"C\" int CoVer_GeneratedMain(int argc, char** argv)";
     if (!PostCallChecks.empty()) {
         // Need to check for postcalls
         mainFunc += " post(cr::check{}(" + PostCallChecks + "))";
     }
-    mainFunc += " { int rc = CoVer_RealMain(argc, argv); COVER_EXIT_SENTINEL = 1; return rc; }\n";
+    mainFunc += " { cover_handle_coverage_args(argc, argv); int rc = CoVer_RealMain(argc, argv); COVER_EXIT_SENTINEL = 1; return rc; }\n";
     R.InsertTextAfter(SM.getLocForEndOfFile(SM.getMainFileID()), mainFunc);
 
     // Memory instr func
@@ -703,6 +729,14 @@ void performOutput(std::string output_path) {
     };
     R.InsertTextAfter(SM.getLocForEndOfFile(SM.getMainFileID()), reportFunc);
 
+    // Uses the output helpers of the report function, so it has to follow it
+    const char coverageFunc[] = {
+        #embed "../Templates/Coverage.cpp"
+        , '\0'
+    };
+    R.InsertTextAfter(SM.getLocForEndOfFile(SM.getMainFileID()), coverageFunc);
+    R.InsertTextAfter(SM.getLocForEndOfFile(SM.getMainFileID()), createCoverageRefsStr());
+
     // Perform output for include file
     FileID FID = SM.getMainFileID();
     raw_fd_ostream Out(output_path + "/include.cpp", EC, sys::fs::OF_Text);
@@ -722,9 +756,10 @@ FunctionDecl* createMemDummy(std::string name, ASTContext& Ctx) {
 }
 
 export namespace ContractConverter {
-    void Convert(ContractInfo DB, CompilerInstance& _CI, std::string output_path, std::optional<std::set<std::string>> const& used_funcs) {
+    void Convert(ContractInfo DB, CompilerInstance& _CI, std::string output_path, std::optional<std::set<std::string>> const& used_funcs, std::optional<std::string> const& coverage_refs) {
         CI = &_CI;
         UsedFuncs = used_funcs;
+        CoverageRefs = coverage_refs;
         ContractFiles = DB.ContractFiles;
         memRF = createMemDummy("CoVer_MemRDummy", CI->getASTContext());
         memWF = createMemDummy("CoVer_MemWDummy", CI->getASTContext());

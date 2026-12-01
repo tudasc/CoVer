@@ -1,4 +1,6 @@
 #include <llvm/Support/CommandLine.h>
+#include <llvm/Support/JSON.h>
+#include <llvm/Support/MemoryBuffer.h>
 
 import std;
 
@@ -32,6 +34,11 @@ static cl::list<std::string> ContractFiles("contract-file",
     cl::CommaSeparated,
     cl::cat(WrapperCategory));
 
+static cl::opt<std::string> CoverageReport("coverage-report",
+    cl::desc("Static analysis report for coverage check"),
+    cl::value_desc("JSON report path"),
+    cl::cat(WrapperCategory));
+
 static cl::opt<std::string> TempPath("temp-path",
     cl::desc("Set where to store temporary files (source with converted contracts/wrappers, backend wrapfile)"),
     cl::init("/tmp/CoVerStdCXX"),
@@ -63,12 +70,14 @@ std::string markerFile() { return TempPath + "/frontend_done"; }       // Fronte
 std::string usedListFile() { return TempPath + "/cover_used_funcs"; }  // Functions the program references
 std::string flagsFile() { return TempPath + "/cover_compile_flags"; }  // Compile flags to build the wrappers with, then preprocessor flags for the frontend
 std::string contractsFile() { return TempPath + "/cover_contracts.h"; } // Includes all contract files, input for the frontend
+std::string coverageRefsFile() { return TempPath + "/cover_coverage_refs"; } // Relevant locations of the static analysis report
 
 void removeTemporaries() {
     std::filesystem::remove(markerFile());
     std::filesystem::remove(usedListFile());
     std::filesystem::remove(flagsFile());
     std::filesystem::remove(contractsFile());
+    std::filesystem::remove(coverageRefsFile());
 }
 
 // Write the header including all contract files. Written to a unique file and renamed,
@@ -83,6 +92,56 @@ void writeContractsFile() {
             out << "#include \"" << std::filesystem::absolute(file).lexically_normal().string() << "\"\n";
     }
     std::filesystem::rename(tmp, contractsFile());
+}
+
+// Preprocess the static analysis report into lines of "file\tline\ttype" for the plugins, one per reference.
+// Written to a unique file and renamed, as with the contracts file
+void writeCoverageRefsFile() {
+    if (ExecDryRun) return;
+    ErrorOr<std::unique_ptr<MemoryBuffer>> buffer = MemoryBuffer::getFile(CoverageReport.getValue());
+    if (!buffer) {
+        errs() << "Could not open static analysis report " << CoverageReport << ": " << buffer.getError().message() << "\n";
+        exit(EXIT_FAILURE);
+    }
+    Expected<json::Value> report = json::parse((*buffer)->getBuffer());
+    // A report without any findings has null messages
+    json::Value const* messages_v = report && report->getAsObject() ? report->getAsObject()->get("messages") : nullptr;
+    json::Array const* messages = messages_v ? messages_v->getAsArray() : nullptr;
+    if (!messages_v || (!messages && messages_v->kind() != json::Value::Null)) {
+        errs() << "Static analysis report " << CoverageReport << " is of invalid format!\n";
+        if (!report) consumeError(report.takeError());
+        exit(EXIT_FAILURE);
+    }
+
+    std::set<std::string> lines;
+    for (json::Value const& msg_v : messages ? *messages : json::Array()) {
+        json::Object const* msg = msg_v.getAsObject();
+        if (!msg) continue;
+        // As the LLVM based coverage check reports the type, but not every message has one
+        std::string type = msg->getString("type").value_or("").str();
+        if (type.empty()) type = msg->getString("error_id").value_or("").str();
+        if (type.empty()) type = "unknown";
+        json::Array const* refs = msg->getArray("references");
+        if (!refs) continue;
+        for (json::Value const& ref_v : *refs) {
+            json::Object const* ref = ref_v.getAsObject();
+            if (!ref) continue;
+            std::string const file = ref->getString("file").value_or("").str();
+            std::int64_t const line = ref->getInteger("line").value_or(0);
+            if (file.empty() || file == "UNKNOWN" || line <= 0) continue; // No debug location, cannot be checked
+            // Normalized, to match the file names the backend compares against
+            std::string const normalized = std::filesystem::absolute(file).lexically_normal().string();
+            lines.insert(normalized + "\t" + std::to_string(line) + "\t" + type);
+        }
+    }
+
+    std::filesystem::create_directories(TempPath.getValue());
+    std::string const tmp = coverageRefsFile() + "." + std::to_string(std::random_device{}());
+    {
+        std::ofstream out(tmp);
+        for (std::string const& line : lines) out << line << "\n";
+    }
+    std::filesystem::rename(tmp, coverageRefsFile());
 }
 
 std::string exec(std::string const& cmd, bool interactive = true) {
@@ -207,11 +266,19 @@ int main(int argc, const char** argv) {
     std::tie(rem_link, rem_compile) = parseCompilerParams(CompilerParams);
 
     // The frontend runs on a header including all contract files, and has to be told which files those are
-    auto const frontendCmd = [](std::string const& frontendFlags) {
+    // Coverage check against the static analysis report, if one was given
+    std::string frontendCoverageArg, backendCoverageArg;
+    if (!CoverageReport.empty()) {
+        writeCoverageRefsFile();
+        frontendCoverageArg = " -fplugin-arg-CoVerStdCXXFrontend-coverage-refs=\"" + coverageRefsFile() + "\"";
+        backendCoverageArg = " -fplugin-arg-CoVerStdCXXBackend-coverage-refs=\"" + coverageRefsFile() + "\"";
+    }
+
+    auto const frontendCmd = [&](std::string const& frontendFlags) {
         writeContractsFile();
         std::string cmd = ClangPath + " -I\"@CONTR_INCLUDE_PATH@\"" + frontendFlags + " "
                           + "-fplugin=@COVER_STDCXX_FRONTEND_PATH@ "
-                          + "-fplugin-arg-CoVerStdCXXFrontend-output-folder=\"" + TempPath + "\" ";
+                          + "-fplugin-arg-CoVerStdCXXFrontend-output-folder=\"" + TempPath + "\"" + frontendCoverageArg + " ";
         for (std::string const& file : ContractFiles)
             cmd += "-fplugin-arg-CoVerStdCXXFrontend-contract-file=\"" + std::filesystem::absolute(file).lexically_normal().string() + "\" ";
         return cmd + "-g -x c++-header \"" + contractsFile() + "\"";
@@ -231,7 +298,7 @@ int main(int argc, const char** argv) {
     }
 
     std::string GCCPluginLoad = " -g -fplugin=@COVER_STDCXX_BACKEND_PATH@ -fplugin-arg-CoVerStdCXXBackend-list=" + TempPath + "/cover_wrapfile "
-                              + "-fplugin-arg-CoVerStdCXXBackend-used-list=" + usedListFile() + " ";
+                              + "-fplugin-arg-CoVerStdCXXBackend-used-list=" + usedListFile() + backendCoverageArg + " ";
 
     if (!isLinking) {
         std::string sources;
