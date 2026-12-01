@@ -54,6 +54,11 @@ class FuncCallsites {
                 return primitiveMatch(val, callsite.params[idx], (ParamAccess)acc);
             });
         }
+        bool checkMatchContrParam(int32_t const& idx, uintptr_t const& val, int8_t const& acc) const {
+            return std::any_of(callsites.begin(), callsites.end(), [&](Callsite const& callsite){
+                return primitiveMatch(callsite.params[idx], val, (ParamAccess)acc);
+            });
+        }
         bool checkMatchTag(uintptr_t const& val, int8_t const& acc) const {
             return std::any_of(callsites.begin(), callsites.end(), [&](Callsite const& callsite){
                 return tagMatch(callsite, val, (ParamAccess)acc);

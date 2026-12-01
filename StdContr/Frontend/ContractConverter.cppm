@@ -386,7 +386,7 @@ std::string constructFormula(std::shared_ptr<ContractFormula> const& form, Const
                             std::string concrete = "false";
                             std::vector<std::string> queries;
                             for (CallParam const& param : forbCallOp->Params) {
-                                std::string query = store + ".checkMatchParam(" + std::to_string(param.contrP) + ", (uintptr_t)";
+                                std::string query = store + ".checkMatchContrParam(" + std::to_string(param.contrP) + ", (uintptr_t)";
                                 if (!param.callPisTagVar) {
                                     query += forbDecl->getParamDecl(param.callP)->getNameAsString();
                                 } else {
