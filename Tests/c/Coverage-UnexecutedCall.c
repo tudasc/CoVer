@@ -1,6 +1,9 @@
 // RUN: %CoVerCC %run_compile
 // RUN: %run_dynamic
 // RUN: %run_coverage
+// RUN: %CoVerStdCXX %run_stdcxx_compile
+// RUN: %run_stdcxx_dynamic
+// RUN: %run_stdcxx_coverage
 
 #include <mpi.h>
 
@@ -33,5 +36,15 @@ int main(int argc, char** argv) {
 // CHECK-COV: CoVer-Dynamic: Coverage check requested!
 // CHECK-COV: CoVer-Dynamic: No coverage data found
 // CHECK-COV-NEXT: CoVer-Dynamic: Coverage error detected!
-// CHECK-COV-DAG: CoVer-Dynamic: Relevant location {{.*}}Coverage-UnexecutedCall.c:14 of error "Local Data Race - Local write" not checked!
-// CHECK-COV-DAG: CoVer-Dynamic: Relevant location {{.*}}Coverage-UnexecutedCall.c:15 of error "Local Data Race - Local write" not checked!
+// CHECK-COV-DAG: CoVer-Dynamic: Relevant location {{.*}}Coverage-UnexecutedCall.c:17 of error "Local Data Race - Local write" not checked!
+// CHECK-COV-DAG: CoVer-Dynamic: Relevant location {{.*}}Coverage-UnexecutedCall.c:18 of error "Local Data Race - Local write" not checked!
+
+// STDCXX: CoVer contract(s) encountered
+// STDCXX-NOT: CoVer-StdCXX: ## Contract violation detected! ##
+
+// STDCXX-COV: CoVer-StdCXX: Coverage check requested!
+// STDCXX-COV-NEXT: CoVer-StdCXX: No coverage data found
+// STDCXX-COV-NEXT: CoVer-StdCXX: Coverage error detected!
+// STDCXX-COV-NEXT: CoVer-StdCXX: Relevant location {{.*}}Coverage-UnexecutedCall.c:17 of error "Local Data Race - Local write" not checked!
+// STDCXX-COV-NEXT: CoVer-StdCXX: Relevant location {{.*}}Coverage-UnexecutedCall.c:18 of error "Local Data Race - Local write" not checked!
+// STDCXX-COV-NOT: not checked!

@@ -16,16 +16,12 @@
 
 extern int8_t COVER_EXIT_SENTINEL;
 
+void cover_write_coverage() noexcept; // Templates/Coverage.cpp
+
 namespace {
 
-std::string wrapped_function_name(std::string_view signature) {
-    constexpr std::string_view wrapper_prefix = "CoVer_Wrapper_";
-    std::size_t const start = signature.find(wrapper_prefix);
-    if (start == std::string_view::npos) return std::string(signature);
-    std::string_view name = signature.substr(start + wrapper_prefix.size());
-    name = name.substr(0, name.find('('));
-
-    // Demangle C++ names only
+// Demangle C++ names only
+std::string demangle(std::string_view name) {
     if (!name.starts_with("_Z")) return std::string(name);
     std::string result(name);
     int status = 0;
@@ -35,6 +31,14 @@ std::string wrapped_function_name(std::string_view signature) {
     return result;
 }
 
+std::string wrapped_function_name(std::string_view signature) {
+    constexpr std::string_view wrapper_prefix = "CoVer_Wrapper_";
+    std::size_t const start = signature.find(wrapper_prefix);
+    if (start == std::string_view::npos) return std::string(signature);
+    std::string_view name = signature.substr(start + wrapper_prefix.size());
+    return demangle(name.substr(0, name.find('(')));
+}
+
 std::ostream& out() {
     return std::cerr << "CoVer-StdCXX: ";
 }
@@ -42,6 +46,9 @@ std::ostream& out() {
 }
 
 void handle_contract_violation(std::contracts::contract_violation const& v) noexcept {
+    // The program is terminated after this, so the exit handler would not write the coverage file
+    if (v.semantic() == std::contracts::evaluation_semantic::enforce) cover_write_coverage();
+
     if (!cr::has_report()) return; // Contract violation did not come from CoVer
 
     std::flush(std::cout);

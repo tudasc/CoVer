@@ -77,6 +77,7 @@ if(GCCPlugin_INCLUDE_DIR)
     Backend/InstrumentMemory.cpp
     Backend/IsolateRuntime.cpp
     Backend/ListFunctions.cpp
+    Backend/CoverageSites.cpp
   )
 
   target_include_directories(CoVerStdCXXBackend SYSTEM PRIVATE
