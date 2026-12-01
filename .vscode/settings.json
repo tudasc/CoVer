@@ -21,6 +21,9 @@
   "cmake.configureArgs": [
     "-DMPI_HOME=/home/archuser/Desktop/ompi/install",
     "-DENABLE_TESTS=ON",
+    "-DENABLE_STDCXX=ON",
+    "-DENABLE_TUI=ON",
+    "-DENABLE_GUI=ON",
   ],
   "cmake.testEnvironment": {
     "COVER_WRAP_TARGET_mpifort": "~/Desktop/ompi/install/bin/mpifort",
