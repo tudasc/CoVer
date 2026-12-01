@@ -10,7 +10,8 @@ config.substitutions += [
     ("%CoVerCXX", config.binaries + "/CoVerCXX"),
     ("%CoVerFC", config.binaries + ("/CoVerFC" if not "NO_TS29113" in os.environ else "/CoVerFC-no-ts")),
     ("%run_compile", "--predefined-contracts --instrument-contracts %s -o %t.exe 2>&1 | tee %t.test_out"),
-    ("%run_dynamic", "env COVER_COVERAGE_FOLDER='%t_coverage' mpiexec -np 2 %t.exe >> %t.test_out 2>&1 || true && FileCheck %s < %t.test_out"),
+    ("%run_dynamic", "rm -rf '%t_coverage' && env COVER_COVERAGE_FOLDER='%t_coverage' mpiexec -np 2 %t.exe >> %t.test_out 2>&1 || true && FileCheck %s < %t.test_out"),
+    ("%run_coverage", "env COVER_COVERAGE_FOLDER='%t_coverage' %t.exe --cover:check-coverage > %t.coverage_out 2>&1 || true && FileCheck %s --check-prefix=CHECK-COV < %t.coverage_out"),
 ]
 
 if @COVER_STDCXX_ENABLED@:
