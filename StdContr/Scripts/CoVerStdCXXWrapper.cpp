@@ -40,6 +40,10 @@ static cl::opt<std::string> CoverageReport("coverage-report",
     cl::value_desc("JSON report path"),
     cl::cat(WrapperCategory));
 
+static cl::opt<bool> InstrumentFiltered("instrument-filtered",
+    cl::desc("Only instrument memory accesses on locations of the static analysis report (requires --coverage-report)"),
+    cl::cat(WrapperCategory));
+
 static cl::opt<std::string> TempPath("temp-path",
     cl::desc("Set where to store temporary files (source with converted contracts/wrappers, backend wrapfile)"),
     cl::init("/tmp/CoVerStdCXX"),
@@ -150,7 +154,8 @@ void writeCoverageRefsFile(bool warn) {
     if (warn && !missing.empty()) {
         WithColor::warning() << missing.size() << " file(s) referenced by the static analysis report " << CoverageReport
                              << " do not exist, e.g. " << *missing.begin() << "\n"
-                             << "Their locations are never marked as reached, so the coverage check reports them as not checked.\n"
+                             << "Their locations are never marked as reached, so the coverage check reports them as not checked"
+                             << (InstrumentFiltered ? ", and no memory accesses are instrumented for them" : "") << ".\n"
                              << "Generate the report from the same source files as this build.\n";
     }
 
@@ -287,11 +292,16 @@ int main(int argc, const char** argv) {
     // The frontend runs on a header including all contract files, and has to be told which files those are
     // Coverage check against the static analysis report, if one was given
     std::string frontendCoverageArg, backendCoverageArg;
+    if (InstrumentFiltered && CoverageReport.empty()) {
+        errs() << "--instrument-filtered requires a static analysis report given using --coverage-report! Aborting\n";
+        return 1;
+    }
     if (!CoverageReport.empty()) {
         // Warn once per build: When linking, or on the first invocation, which runs the frontend
         writeCoverageRefsFile(isLinking || !std::filesystem::exists(markerFile()));
         frontendCoverageArg = " -fplugin-arg-CoVerStdCXXFrontend-coverage-refs=\"" + coverageRefsFile() + "\"";
         backendCoverageArg = " -fplugin-arg-CoVerStdCXXBackend-coverage-refs=\"" + coverageRefsFile() + "\"";
+        if (InstrumentFiltered) backendCoverageArg += " -fplugin-arg-CoVerStdCXXBackend-filter-memory";
     }
 
     auto const frontendCmd = [&](std::string const& frontendFlags) {
