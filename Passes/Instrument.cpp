@@ -38,11 +38,13 @@ PreservedAnalyses InstrumentPass::run(Module &M,
             exit(EXIT_FAILURE);
         }
         Json::Reader reader;
-        reader.parse(json_in, detJson);
-        if (detJson.get("messages", Json::nullValue) == Json::nullValue) {
+        // A report without any findings has null messages
+        if (!reader.parse(json_in, detJson) || !detJson.isObject() || !detJson.isMember("messages")
+            || !(detJson["messages"].isNull() || detJson["messages"].isArray())) {
             WithColor(errs(), HighlightColor::Error) << "Given JSON file is of invalid format!\n";
             exit(EXIT_FAILURE);
         }
+        if (detJson["messages"].empty()) { WithColor::warning() << "Given JSON file contains no reports\n"; }
     } else {
         detJson = DB->processedReports;
     }
