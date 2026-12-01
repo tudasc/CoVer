@@ -19,8 +19,12 @@
 import std;
 
 static bool runtime_tu = false;
+// Only report accesses on relevant locations of the static analysis report, like the filtered
+// instrumentation of the LLVM based dynamic analysis
+static bool filtered = false;
 bool cover_is_internal_name(std::string const& mangled);
 bool cover_is_coverage_site(tree decl);
+bool cover_is_relevant_location(location_t loc);
 bool cover_add_coverage_mark(gimple_seq* seq, location_t loc);
 tree cover_intrinsic_decl(std::string name, tree fntype);
 
@@ -144,6 +148,7 @@ struct meminstr_pass : gimple_opt_pass {
                 if (is_gimple_debug(stmt)) continue;
                 // Clobbers end a lifetime, they store no value
                 if (gimple_clobber_p(stmt)) continue;
+                if (filtered && !cover_is_relevant_location(gimple_location(stmt))) continue;
 
                 access_lists accs;
                 walk_stmt_load_store_ops(stmt, &accs, collect_read, collect_write);
@@ -167,8 +172,9 @@ struct meminstr_pass : gimple_opt_pass {
 
 } // namespace
 
-void setup_meminstr_pass(struct plugin_name_args* plugin_info, bool is_runtime_tu) {
+void setup_meminstr_pass(struct plugin_name_args* plugin_info, bool is_runtime_tu, bool filter_memory) {
     runtime_tu = is_runtime_tu;
+    filtered = filter_memory;
 
     struct register_pass_info pass_info;
     pass_info.pass = new meminstr_pass(g);

@@ -143,6 +143,7 @@ OMPI_CXX=g++ CoVerStdCXX --contract-file=<CoVer prefix>/include/mpi_contracts.h 
 | `--wrap-target-gcc=<compiler>` | `g++` | Compiler used for the program. Must be the GCC the backend plugin was built against. To use an MPI compiler wrapper, also point it to that GCC (`OMPI_CXX=g++` for Open MPI, `MPICH_CXX=g++` for MPICH). |
 | `--wrap-target-clang=<compiler>` | `clang++` | Compiler used to read the contract header. |
 | `--coverage-report=<report>` | none | Static analysis report for the coverage check |
+| `--instrument-filtered` | off | Only instrument memory accesses on locations of the `--coverage-report`. Contracts forbidding memory accesses (e.g. local data races) are then only checked there. |
 | `--temp-path=<directory>` | `/tmp/CoVerStdCXX` | Directory for the generated files. |
 | `--verbose`, `--dry-run` | off | Print the commands that are executed, or only print them. |
 

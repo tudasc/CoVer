@@ -108,18 +108,29 @@ bool cover_is_coverage_site(tree decl) {
     return std::string_view(IDENTIFIER_POINTER(DECL_NAME(decl))).starts_with(SITE_PREFIX);
 }
 
+// Key of the relevant location loc is on, if it is on one
+static std::optional<std::string> relevant_key(location_t loc) {
+    if (!have_report) return std::nullopt;
+    expanded_location xloc = expand_location(loc);
+    if (!xloc.file || xloc.line <= 0) return std::nullopt;
+
+    std::string key = normalized_file(xloc.file) + ":" + std::to_string(xloc.line);
+    if (!relevant.contains(key)) return std::nullopt;
+    return key;
+}
+
+bool cover_is_relevant_location(location_t loc) { return relevant_key(loc).has_value(); }
+
 // Append a store marking loc as reached to seq if loc is a relevant location. Returns whether it did
 bool cover_add_coverage_mark(gimple_seq* seq, location_t loc) {
-    if (!have_report) return false;
-    expanded_location xloc = expand_location(loc);
-    if (!xloc.file || xloc.line <= 0) return false;
+    std::optional<std::string> key = relevant_key(loc);
+    if (!key) return false;
 
-    std::string const& file = normalized_file(xloc.file);
-    std::string key = file + ":" + std::to_string(xloc.line);
-    if (!relevant.contains(key)) return false;
-
-    tree& var = sites[key];
-    if (!var) var = create_site(file, xloc.line);
+    tree& var = sites[*key];
+    if (!var) {
+        expanded_location xloc = expand_location(loc);
+        var = create_site(normalized_file(xloc.file), xloc.line);
+    }
 
     tree hit = build3(COMPONENT_REF, unsigned_char_type_node, var, site_hit, NULL_TREE);
     // A plain store suffices: All threads store the same value, and the runtime only reads at exit
