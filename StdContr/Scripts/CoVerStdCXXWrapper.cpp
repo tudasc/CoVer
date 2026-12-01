@@ -1,6 +1,7 @@
 #include <llvm/Support/CommandLine.h>
 #include <llvm/Support/JSON.h>
 #include <llvm/Support/MemoryBuffer.h>
+#include <llvm/Support/WithColor.h>
 
 import std;
 
@@ -94,9 +95,19 @@ void writeContractsFile() {
     std::filesystem::rename(tmp, contractsFile());
 }
 
+// Absolute, normalized, and with symlinks resolved as far as the path exists. The backend does the same
+// with the file names it compiles, so sources reached through different symlinks still match.
+std::string canonicalFile(std::string const& file) {
+    std::error_code ec;
+    std::filesystem::path const absolute = std::filesystem::absolute(file, ec);
+    std::filesystem::path const canonical = std::filesystem::weakly_canonical(absolute, ec);
+    return (ec ? absolute.lexically_normal() : canonical).string();
+}
+
 // Preprocess the static analysis report into lines of "file\tline\ttype" for the plugins, one per reference.
-// Written to a unique file and renamed, as with the contracts file
-void writeCoverageRefsFile() {
+// Written to a unique file and renamed, as with the contracts file. Only warns if warn is set, to not
+// repeat the warning for every unit of a build
+void writeCoverageRefsFile(bool warn) {
     if (ExecDryRun) return;
     ErrorOr<std::unique_ptr<MemoryBuffer>> buffer = MemoryBuffer::getFile(CoverageReport.getValue());
     if (!buffer) {
@@ -114,6 +125,7 @@ void writeCoverageRefsFile() {
     }
 
     std::set<std::string> lines;
+    std::set<std::string> missing; // Referenced files not on disk, e.g. the report was generated from other sources
     for (json::Value const& msg_v : messages ? *messages : json::Array()) {
         json::Object const* msg = msg_v.getAsObject();
         if (!msg) continue;
@@ -129,10 +141,17 @@ void writeCoverageRefsFile() {
             std::string const file = ref->getString("file").value_or("").str();
             std::int64_t const line = ref->getInteger("line").value_or(0);
             if (file.empty() || file == "UNKNOWN" || line <= 0) continue; // No debug location, cannot be checked
-            // Normalized, to match the file names the backend compares against
-            std::string const normalized = std::filesystem::absolute(file).lexically_normal().string();
-            lines.insert(normalized + "\t" + std::to_string(line) + "\t" + type);
+            std::string const canonical = canonicalFile(file);
+            if (!std::filesystem::exists(canonical)) missing.insert(canonical);
+            lines.insert(canonical + "\t" + std::to_string(line) + "\t" + type);
         }
+    }
+
+    if (warn && !missing.empty()) {
+        WithColor::warning() << missing.size() << " file(s) referenced by the static analysis report " << CoverageReport
+                             << " do not exist, e.g. " << *missing.begin() << "\n"
+                             << "Their locations are never marked as reached, so the coverage check reports them as not checked.\n"
+                             << "Generate the report from the same source files as this build.\n";
     }
 
     std::filesystem::create_directories(TempPath.getValue());
@@ -269,7 +288,8 @@ int main(int argc, const char** argv) {
     // Coverage check against the static analysis report, if one was given
     std::string frontendCoverageArg, backendCoverageArg;
     if (!CoverageReport.empty()) {
-        writeCoverageRefsFile();
+        // Warn once per build: When linking, or on the first invocation, which runs the frontend
+        writeCoverageRefsFile(isLinking || !std::filesystem::exists(markerFile()));
         frontendCoverageArg = " -fplugin-arg-CoVerStdCXXFrontend-coverage-refs=\"" + coverageRefsFile() + "\"";
         backendCoverageArg = " -fplugin-arg-CoVerStdCXXBackend-coverage-refs=\"" + coverageRefsFile() + "\"";
     }
