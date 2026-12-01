@@ -402,7 +402,8 @@ Instruction* InstrumentPass::anyValToPtr(Value** V, Instruction* pos) {
     if ((*V)->getType()->isVoidTy()) { *V = Basic_Types.Null_Const; return pos; }
     if (!(*V)->getType()->isPointerTy()) {
         if ((*V)->getType()->isFloatingPointTy()) {
-            *V = CastInst::Create(Instruction::CastOps::BitCast, *V, Basic_Types.Int64_Type, "", pos->getIterator());
+            Type* IntTy = IntegerType::get(pos->getContext(), (*V)->getType()->getPrimitiveSizeInBits().getFixedValue());
+            *V = CastInst::Create(Instruction::CastOps::BitCast, *V, IntTy, "", pos->getIterator());
         }
         // Now, actual pointer cast
         *V = CastInst::Create(Instruction::CastOps::IntToPtr, *V, Basic_Types.Ptr_Type, "", pos->getIterator());
@@ -618,6 +619,7 @@ Value* InstrumentPass::encodeCArgument(std::vector<Value*>& params, CallBase* ca
     int size_act = callsite->getDataLayout().getTypeStoreSizeInBits(arg->getType());
     int size_meta = (size_act << 8) | size_act;
     if (isa<UndefValue>(arg)) size_meta |= 0b100 << 16;
+    if (arg->getType()->isFloatingPointTy()) size_meta |= 0b10 << 16; // Float tag, so the runtime forwards it as a floating-point value
     params.push_back(Basic_Types.getInt(size_meta));
     // Store actual parameter, making sure to cast if necessary
     anyValToPtr(&arg, callsite);
@@ -689,7 +691,8 @@ void InstrumentPass::insertCBIfNeeded(FunctionCallee FC, std::vector<Value *> pa
                 CastInst* CI = CastInst::Create(Instruction::PtrToInt, callbackCB, OrigRT);
                 ReplaceInstWithInst(I, CI);
             } else if (OrigRT->isFloatingPointTy()) {
-                CastInst* CI = CastInst::Create(Instruction::PtrToInt, callbackCB, Basic_Types.Int64_Type, "", I->getIterator());
+                Type* IntTy = IntegerType::get(I->getContext(), OrigRT->getPrimitiveSizeInBits().getFixedValue());
+                CastInst* CI = CastInst::Create(Instruction::PtrToInt, callbackCB, IntTy, "", I->getIterator());
                 CI = CastInst::Create(Instruction::BitCast, CI, OrigRT);
                 ReplaceInstWithInst(I, CI);
             }
