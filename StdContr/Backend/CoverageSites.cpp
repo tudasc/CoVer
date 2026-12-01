@@ -89,15 +89,16 @@ static tree create_site(std::string const& file, int line) {
     return var;
 }
 
-// File names as GCC has them are relative to the working directory, those of the report are absolute
+// File names as GCC has them are relative to the working directory, those of the report are absolute.
+// Symlinks are resolved as far as the path exists, as the wrapper does for the report (canonicalFile)
 static std::string const& normalized_file(const char* file) {
     static std::map<std::string, std::string> cache;
     auto [it, inserted] = cache.try_emplace(file);
     if (inserted) {
-        std::filesystem::path path(file);
         std::error_code ec;
-        if (path.is_relative()) path = std::filesystem::current_path(ec) / path;
-        it->second = path.lexically_normal().string();
+        std::filesystem::path const absolute = std::filesystem::absolute(file, ec);
+        std::filesystem::path const canonical = std::filesystem::weakly_canonical(absolute, ec);
+        it->second = (ec ? absolute.lexically_normal() : canonical).string();
     }
     return it->second;
 }
