@@ -302,6 +302,31 @@ tag_createwin = [("MPI_Win_create", 5), ("MPI_Win_allocate", 5)]
 for func, win_idx in tag_createwin:
     add_contract(func, "TAGS", f"rma_createwin({win_idx})")
 
+# Window handles must be valid. MPI_Win_free sets the handle to MPI_WIN_NULL, so this also catches use after free
+paramerror_win = [("MPI_Put", 7),
+                  ("MPI_Get", 7),
+                  ("MPI_Rget", 7),
+                  ("MPI_Accumulate", 8),
+                  ("MPI_Get_accumulate", 11),
+                  ("MPI_Fetch_and_op", 6),
+                  ("MPI_Compare_and_swap", 6),
+                  ("MPI_Win_fence", 1),
+                  ("MPI_Win_lock", 3),
+                  ("MPI_Win_unlock", 1),
+                  ("MPI_Win_lock_all", 1),
+                  ("MPI_Win_unlock_all", 0),
+                  ("MPI_Win_flush", 1),
+                  ("MPI_Win_flush_all", 0),
+                  ("MPI_Win_flush_local", 1),
+                  ("MPI_Win_flush_local_all", 0),
+                  ("MPI_Win_post", 2),
+                  ("MPI_Win_start", 2),
+                  ("MPI_Win_complete", 0),
+                  ("MPI_Win_wait", 0),
+]
+for func, win_idx in paramerror_win:
+    add_contract(func, "PRE", f"param!({win_idx}:!=MPI_WIN_NULL) MSG \"Window is invalid\"")
+
 # No inflight calls when freeing
 for func, win_idx in tag_rmawin:
     add_contract(func, "POST", f"no! (call!(MPI_Win_free,0:&{win_idx})) until! (call_tag!(rma_complete,$:{win_idx})) MSG \"Possible inflight call at MPI_Win_free\"")
@@ -458,6 +483,10 @@ def get_param_values(lang: str) -> str:
         "MPI_COMM_WORLD": {
             "c": "MPI_COMM_WORLD",
             "fort": "MPI_COMM_WORLD",
+        },
+        "MPI_WIN_NULL": {
+            "c": "MPI_WIN_NULL",
+            "fort": "MPI_WIN_NULL",
         },
         "MPI_STATUS_IGNORE": {
             "c": "MPI_STATUS_IGNORE",

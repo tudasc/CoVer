@@ -95,6 +95,18 @@ for func in function_decls.keys():
         continue
     add_contract(func, "POST", "call!(shmem_finalize) MSG \"Missing Finalization call\"")
 
+# Symmetric heap allocations 
+tag_alloc = [("shmem_malloc", "0 _arg"),
+             ("shmem_calloc", "0 _arg * 1 _arg"),
+             ("shmem_align", "1 _arg"),
+             ("shmem_malloc_with_hints", "0 _arg"),
+]
+for func, size in tag_alloc:
+    add_contract(func, "POST", f"alloc!(R[{size}])")
+add_contract("shmem_realloc", "POST", "free!(0)")
+add_contract("shmem_realloc", "POST", "alloc!(R[1 _arg])")
+add_contract("shmem_free", "POST", "free!(0)")
+
 # Local data races
 tag_buf = [("shmem_int_put_nbi", 1, "W", "R"),
            ("shmem_double_put_nbi", 1, "W", "R"),
