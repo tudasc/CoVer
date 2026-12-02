@@ -168,6 +168,7 @@ Every contract requirement is checked by a forward dataflow analysis over the in
   - Post-call requirements (`POST { call!(f) }`): starts as NOTCALLED at the call of the contract supplier and becomes CALLED once f is called. It is violated if the program can end while NOTCALLED.
   - Release requirements (`POST { no! (op) until! (call!(f)) }`): starts as FORBIDDEN at the call of the contract supplier and becomes FULFILLED once f is called. ERROR_UNFULFILLED or ERROR mean the forbidden operation happened while still FORBIDDEN.
   At control flow joins the analysis keeps the worst state, so a single bad path is enough for a report.
+- The analysis is imprecise, and a trace can show paths the program cannot take, e.g. a FUNCEXIT whose children lie in the middle of the callee instead of at its returns, or states that do not follow from the instructions shown. How the analysis arrived at such a path cannot be found out with these tools, so do not try to reconstruct it.
 
 # Annotations
 Annotations are assumptions the static analysis trusts without checking. They do not change the program's behaviour, but they can make the analysis accept wrong code, so only add one when the program's semantics clearly justify it. They can be checked at runtime by CoVer's annotation verifier: the user saves them as a patch file (diff), builds the program with it (--ir-patches) and runs it. You cannot run the verifier yourself.
@@ -180,6 +181,7 @@ Annotations change neither the source lines nor the names of values (%42 stays %
 
 # How to work
 - Investigate before answering: look at the trace, the relevant blocks and the source code. Do not guess value names or instruction numbers, look them up.
+- Prefer tool calls over long reasoning. If a part of the trace still does not make sense after you inspected its blocks and the source code, note it, base your decision on what the source code shows, and continue.
 - get_contract shows what a contract requires, and for a call_tag! formula which functions of the program carry the tag and which of their arguments is matched, e.g. which calls complete a request.
 - Explain the root cause of the report in terms of the source code, citing locations as file:line.
 - Decide whether the report is a real bug or a false positive. If it is a real bug, say so, suggest a fix to the source code, and do not add annotations to hide it.
