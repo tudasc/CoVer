@@ -288,8 +288,9 @@ namespace {
 
         // Reserve this process' coverage file now, so the reporting process knows to wait for it
         std::filesystem::create_directories(coverage->folder);
-        std::mt19937 rng(static_cast<std::uint32_t>(std::time(nullptr) + getpid()));
-        coverage->file = coverage->folder / std::format("{}{:x}", COVERAGE_PREFIX, rng());
+        std::random_device rd;
+        std::uint64_t postfix = (static_cast<std::uint64_t>(rd()) << 32) | rd();
+        coverage->file = coverage->folder / std::format("{}{:016x}", COVERAGE_PREFIX, postfix);
         std::ofstream reserved(coverage->file, std::ios::out | std::ios::noreplace);
 
         std::atexit(writeCoverage);
