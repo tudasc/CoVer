@@ -532,6 +532,8 @@ boilerplate_header_c = f"""
 #ifdef __cplusplus
 
 void* operator new[](size_t size) CONTRACT(POST {{alloc!(R[0 _arg])}});
+void operator delete[](void* ptr) noexcept CONTRACT(POST {{free!(0)}});
+void operator delete[](void* ptr, size_t size) noexcept CONTRACT(POST {{free!(0)}});
 
 extern "C" {{
 #endif
