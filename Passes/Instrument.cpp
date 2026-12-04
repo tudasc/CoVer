@@ -595,7 +595,8 @@ void InstrumentPass::insertFunctionInstrCallback(Function* F) {
                         size_call = callsite->getDataLayout().getTypeStoreSizeInBits(U->getType());
                         // On Fortran, deref if param is an allocate/ptr buffer.
                         // Indicate with magic bit
-                        if (param_type->getTag() == dwarf::DW_TAG_array_type) {
+                        DICompositeType const* ArrT = dyn_cast<DICompositeType>(param_type);
+                        if (ArrT && ArrT->getTag() == dwarf::DW_TAG_array_type && ArrT->getRawDataLocation()) {
                             size_call = size_call | 1 << 8;
                         }
                     }
