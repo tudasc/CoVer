@@ -34,16 +34,15 @@ PreservedAnalyses IntrinsicsPass::run(Module &M, ModuleAnalysisManager &AM) {
 }
 
 void IntrinsicsPass::createCallees(Module& M) {
-    // Get callee for alloca instr
+    // Create callees for stack and global registration. Calls added after analysis in memory registration pass
     FunctionType* FunctionAllocStackType = FunctionType::get(Basic_Types.Void_Type, {Basic_Types.Ptr_Type, Basic_Types.Int64_Type}, false);
-    allocStackCallee = calleeHelper(M, "CoVer_AllocStack", FunctionAllocStackType);
+    calleeHelper(M, "CoVer_AllocStack", FunctionAllocStackType);
 
     FunctionType* FunctionFreeStackType = FunctionType::get(Basic_Types.Void_Type, {Basic_Types.Ptr_Type}, false);
-    freeStackCallee = calleeHelper(M, "CoVer_FreeStack", FunctionFreeStackType);
+    calleeHelper(M, "CoVer_FreeStack", FunctionFreeStackType);
 
-    // Get callee for global vals
     FunctionType* FunctionGlobalRegType = FunctionType::get(Basic_Types.Void_Type, {Basic_Types.Ptr_Type, Basic_Types.Int64_Type}, false);
-    globalRegCallee = calleeHelper(M, "CoVer_RegisterGlobal", FunctionGlobalRegType);
+    calleeHelper(M, "CoVer_RegisterGlobal", FunctionGlobalRegType);
 
     // Get callee for fort intrinsics
     FunctionType* FunctionFAllocIntrinsicType = FunctionType::get(Basic_Types.Int_Type, {Basic_Types.Ptr_Type, Basic_Types.Int64_Type, Basic_Types.Int_Type}, true);
@@ -74,57 +73,6 @@ void IntrinsicsPass::createCallees(Module& M) {
 }
 
 void IntrinsicsPass::instrumentIntrinsics(Module& M) {
-    // Instrument all allocas
-    Function *FrameAddrIntrin = Intrinsic::getOrInsertDeclaration(&M, Intrinsic::frameaddress, {Basic_Types.Ptr_Type});
-    Function *StackSaveIntrin = Intrinsic::getOrInsertDeclaration(&M, Intrinsic::stacksave, {Basic_Types.Ptr_Type});
-    for (Function& F : M) {
-        if (F.isDeclaration()) continue;
-        if (F.getFnAttribute("CoVer_Instrumented").getValueAsString() == "y") continue;
-        F.addFnAttr("CoVer_Instrumented", "y");
-        bool hasAlloca = false;
-        for (BasicBlock const& BB : F) {
-            for (Instruction const& I : BB) {
-                if (isa<AllocaInst>(&I)) {
-                    hasAlloca = true;
-                    break;
-                }
-            }
-        }
-        if (!hasAlloca) continue;
-
-        IRBuilder<> Builder(&*F.getEntryBlock().getFirstNonPHIOrDbgOrAlloca());
-
-        CallInst *BasePtr = Builder.CreateCall(FrameAddrIntrin, {Basic_Types.getInt(0)}, "base_ptr");
-        CallInst *StackPtr = Builder.CreateCall(StackSaveIntrin, {}, "stack_ptr");
-
-        Value *BaseInt = Builder.CreatePtrToInt(BasePtr, Basic_Types.Int64_Type, "base_int");
-        Value *StackInt = Builder.CreatePtrToInt(StackPtr, Basic_Types.Int64_Type, "stack_int");
-
-        Value *StackSize = Builder.CreateSub(BaseInt, StackInt, "stack_size");
-        Builder.CreateCall(allocStackCallee, {StackPtr, StackSize});
-
-        EscapeEnumerator EE(F, "", false);
-        while (IRBuilder<>* IRB = EE.Next()) {
-            IRB->CreateCall(freeStackCallee, {StackPtr});
-        }
-    }
-
-    // Instrument global vars
-    if (M.getFunction("main")) {
-        Function* mainF = M.getFunction("main");
-        if (mainF->getFnAttribute("CoVer_GlobalsInstr").getValueAsString() != "y") {
-            mainF->addFnAttr("CoVer_GlobalsInstr", "y");
-            auto Entry = M.getFunction("main")->getEntryBlock().getFirstNonPHIOrDbgOrAlloca();
-            for (GlobalVariable& GV : M.globals()) {
-                if (!GV.hasInitializer()) continue;
-                if (GV.hasPrivateLinkage() || GV.hasComdat()) continue;
-                if (GV.getName().starts_with("llvm.") || GV.getName().starts_with("ContractValueInfo")) continue;
-                std::size_t gv_size = GV.getParent()->getDataLayout().getTypeAllocSize(GV.getInitializer()->getType());
-                CallInst::Create(globalRegCallee, {&GV, Basic_Types.getInt64(gv_size)}, "", Entry);
-            }
-        }
-    }
-
     // Instrument Fortran allocate()
     Function* fortAllocate = M.getFunction("_FortranAPointerAllocate");
     if (fortAllocate) {

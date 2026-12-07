@@ -90,6 +90,7 @@ target_sources(CoVerPlugin PRIVATE FILE_SET cover_cxx_modules TYPE CXX_MODULES F
   Passes/AnalysisCleanup.cppm
   Passes/BasicTypes.cppm
   Passes/InstrumentAnnotations.cppm
+  Passes/MemoryRegistration.cppm
 )
 target_link_libraries(CoVerPlugin PRIVATE CoVerCore)
 

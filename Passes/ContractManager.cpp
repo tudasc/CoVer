@@ -140,17 +140,19 @@ void ContractManagerAnalysis::extractFromFunction(Module& M) {
                         const Function* ContrSup = (Function*)ContrCall->getArgOperand(0);
                         // Check if this function is actually used in the code apart from the contract definition.
                         // If not, no need to analyse this contract and can safely skip it.
-                        if (ContrSup->hasOneUser()) continue;
-                        bool has_callsite = false;
-                        for (const User* U : ContrSup->users() ) {
-                            if (const CallBase* CB = dyn_cast<CallBase>(U)) {
-                                if (CB->getCalledOperand() == ContrSup) {
-                                    has_callsite = true;
-                                    break;
+                        if (!ContrSup->getName().starts_with("CoVer_")) {
+                            if (ContrSup->hasOneUser()) continue;
+                            bool has_callsite = false;
+                            for (const User* U : ContrSup->users() ) {
+                                if (const CallBase* CB = dyn_cast<CallBase>(U)) {
+                                    if (CB->getCalledOperand() == ContrSup) {
+                                        has_callsite = true;
+                                        break;
+                                    }
                                 }
                             }
+                            if (!has_callsite) continue;
                         }
-                        if (!has_callsite) continue;
                         // Add CONTRACT { ... } brace. Its explicitly needed for C(++) to make sure we are not parsing irrelevant annotations,
                         // but for Fortran its already implicit in declare_contract, making it superfluous
                         addContract("CONTRACT { " + CallStr + " }", (Function*)(ContrCall->getArgOperand(0)));
