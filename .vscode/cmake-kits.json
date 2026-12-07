@@ -1,0 +1,10 @@
+[
+  {
+    "name": "Spack LLVM",
+    "compilers": {
+      "C": "${workspaceFolder}/.spack-env/view/bin/clang",
+      "CXX": "${workspaceFolder}/.spack-env/view/bin/clang++",
+      "Fortran": "${workspaceFolder}/.spack-env/view/bin/flang"
+    }
+  }
+]
