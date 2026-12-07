@@ -306,7 +306,7 @@ int main(int argc, const char** argv) {
 
     auto const frontendCmd = [&](std::string const& frontendFlags) {
         writeContractsFile();
-        std::string cmd = ClangPath + " -I\"@CONTR_INCLUDE_PATH@\"" + frontendFlags + " "
+        std::string cmd = ClangPath + " -fsyntax-only -I\"@CONTR_INCLUDE_PATH@\"" + frontendFlags + " "
                           + "-fplugin=@COVER_STDCXX_FRONTEND_PATH@ "
                           + "-fplugin-arg-CoVerStdCXXFrontend-output-folder=\"" + TempPath + "\"" + frontendCoverageArg + " ";
         for (std::string const& file : ContractFiles)
