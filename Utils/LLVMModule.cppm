@@ -41,6 +41,7 @@ module;
 #include <llvm/Support/CommandLine.h>
 #include <llvm/IR/DebugInfoMetadata.h>
 #include <llvm/Transforms/Utils/EscapeEnumerator.h>
+#include <llvm/Transforms/Utils/ModuleUtils.h>
 #include <llvm/Transforms/Utils/BasicBlockUtils.h>
 #include <llvm/Transforms/Utils/ValueMapper.h>
 #include <llvm/Transforms/Utils/Cloning.h>
@@ -92,6 +93,7 @@ export namespace llvm {
     using llvm::convertUsersOfConstantsToInstructions;
     using llvm::IRBuilder;
     using llvm::EscapeEnumerator;
+    using llvm::appendToCompilerUsed;
     using llvm::GlobalVariable;
     using llvm::GlobalValue;
     using llvm::User;

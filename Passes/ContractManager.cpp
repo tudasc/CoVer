@@ -247,6 +247,11 @@ void ContractManagerAnalysis::addValueDefinition(std::string name, Value* val) {
         WithColor(errs(), HighlightColor::Remark) << "[ContractManager] IR Value \"" << *val  << "\" stored for contract value \"" << name << "\"\n";
     }
     curDatabase.ContractVariableData[name].insert(val);
+
+    // Keep referenced globals alive
+    if (GlobalValue* GV = dyn_cast<GlobalValue>(val->stripPointerCasts())) {
+        appendToCompilerUsed(*GV->getParent(), {GV});
+    }
 }
 
 const std::vector<std::shared_ptr<ContractExpression>> ContractManagerAnalysis::linearizeContractFormula(const std::shared_ptr<ContractFormula> contrF) {
