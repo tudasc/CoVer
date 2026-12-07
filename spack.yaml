@@ -1,0 +1,11 @@
+# This is a Spack Environment file.
+#
+# It describes a set of packages to be installed, along with
+# configuration settings.
+spack:
+  specs:
+  - llvm@main +flang targets=x86 ~lldb ~polly ~offload ~lld ~libomptarget
+  - cmake@4.5
+  view: true
+  concretizer:
+    unify: true

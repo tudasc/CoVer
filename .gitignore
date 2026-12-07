@@ -4,3 +4,5 @@ install/
 compile_commands.json
 .antlr/
 __pycache__/
+.spack-env/
+spack.lock
