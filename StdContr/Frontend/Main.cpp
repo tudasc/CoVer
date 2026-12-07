@@ -87,7 +87,6 @@ class CoVerStdCXXFrontend : public PluginASTAction {
         return true;
     }
 
-    /// Run alongside the normal compilation instead of replacing it.
     PluginASTAction::ActionType getActionType() override { return ReplaceAction; }
 
   private:
