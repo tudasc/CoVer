@@ -186,7 +186,6 @@ CandidateSet resolveArgForFuncDiff(Value const* I, int curSteps, CandidateMap co
     CandidateSet candidates;
     if (const AllocaInst* AI = dyn_cast<AllocaInst>(I)) {
         // Pre-sroa: Possibly a function parameter, check args against storeinst users
-        const Function* tmp = AI->getFunction();
         std::vector<const StoreInst*> stores;
         for (const User* UA : AI->users() ) {
             if (const StoreInst* SI = dyn_cast<StoreInst>(UA); SI && SI->getPointerOperand() == AI) stores.push_back(SI);

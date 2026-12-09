@@ -52,7 +52,6 @@ export class FuncDeclVisitor : public RecursiveASTVisitor<FuncDeclVisitor> {
     }
 
   private:
-    std::set<FunctionDecl*> processed;
     SourceManager& SM;
     ContractInfo& contractInfo;
 };

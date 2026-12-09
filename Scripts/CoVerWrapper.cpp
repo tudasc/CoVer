@@ -173,13 +173,6 @@ std::string frontendOptFlags() {
     return " -mllvm -opt-bisect-limit=0 -mllvm -opt-bisect-verbose=false";
 }
 
-std::string getOptParam(std::string param, std::string full) {
-    if (full.starts_with(param + "=")) {
-        return full.substr((param + "=").size(), std::string::npos);
-    }
-    return "";
-}
-
 std::pair<std::string,std::string> parseWrapperParams(std::pair<std::string,std::string>& rem_args) {
     std::string& rem_args_link = rem_args.first; // First result, only for linking
     std::string& rem_args_compile = rem_args.second; // Second result, only for compiling

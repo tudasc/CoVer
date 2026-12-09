@@ -36,7 +36,6 @@ struct ReleaseAnalysis : BaseAnalysis<ReleaseAnalysis> {
         bool forbIsWrite = false;
         ParamAccess rwAcc;
         int32_t rwIdx;
-        void const* forbiddenOp;
         std::string target_str_forb; // Either tag str or func str
         std::vector<void const*> forb_funcs;
         std::vector<CallParam_t*> params_forb;

@@ -86,19 +86,6 @@ FunctionDecl* memWF;
 std::optional<std::set<std::string>> UsedFuncs;
 std::optional<std::string> CoverageRefs;
 
-// Copied from ContractManager
-const std::vector<std::shared_ptr<ContractExpression>> linearizeContractFormula(const std::shared_ptr<ContractFormula> contrF) {
-    if (contrF->Children.empty()) {
-        return { std::static_pointer_cast<ContractExpression>(contrF) };
-    }
-    std::vector<std::shared_ptr<ContractExpression>> exprs;
-    for (std::shared_ptr<ContractFormula> form : contrF->Children ) {
-        std::vector<std::shared_ptr<ContractExpression>> linChild = linearizeContractFormula(form);
-        exprs.insert( exprs.end(), linChild.begin(), linChild.end() );
-    }
-    return exprs;
-}
-
 FunctionDecl* lookupDecl(std::string target) {
     IdentifierInfo& II = CI->getASTContext().Idents.get(target);
     DeclarationName DN(&II);

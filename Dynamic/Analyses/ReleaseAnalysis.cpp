@@ -33,7 +33,6 @@ ReleaseAnalysis::ReleaseAnalysis(void const* _func_supplier, ReleaseOp_t* rOP) {
             forb_funcs = {cOP->target_function};
         }
     }
-    forbiddenOp = rOP->forbidden_op;
 
     if (rOP->release_op_kind == UNARY_CALLTAG) {
         CallTagOp_t* cOP = (CallTagOp_t*)rOP->release_op;

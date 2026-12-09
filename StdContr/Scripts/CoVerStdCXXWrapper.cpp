@@ -200,13 +200,6 @@ void execSafe(std::string const& cmd) {
     if (!ExecDryRun) exec(cmd);
 }
 
-std::string getOptParam(std::string param, std::string full) {
-    if (full.starts_with(param + "=")) {
-        return full.substr((param + "=").size(), std::string::npos);
-    }
-    return "";
-}
-
 // Allowed forwarded flags for both clang and GCC, here: preproc flags
 constexpr std::array preproc_flags = std::to_array<std::string_view>({"-I", "-D", "-U", "-isystem", "-iquote", "-idirafter", "-include"});
 
